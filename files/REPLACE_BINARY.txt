@@ -1,0 +1,9 @@
+本模块已内置 VNT2 v2.0.13 的 arm64 二进制（vnt2_web / vnt2_cli / vnt2_ctrl），
+来源：https://github.com/vnt-dev/vnt/releases/tag/v2.0.13
+
+files/vnt2      = vnt2_web   （隧道 + 原生 Web 面板同进程，模块实际调用）
+files/vnt2_cli  = vnt2_cli   （纯命令行，手动调试用）
+files/vnt2_ctrl = vnt2_ctrl  （控制已运行的 cli，手动调试用）
+
+如需换版本，用同架构（aarch64-unknown-linux-musl）的对应文件覆盖即可，
+并确认新版本仍支持 --conf / --addr / --token 三个参数（vnt2_web --help 可查）。

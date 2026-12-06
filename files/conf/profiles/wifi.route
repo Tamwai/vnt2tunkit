@@ -1,0 +1,3 @@
+# 对应 wifi 方案的路由信息（route.sh 读取，勿删字段名）
+TUN_DEV=tun-vnt2
+VNT_LAN=10.14.0.0/24

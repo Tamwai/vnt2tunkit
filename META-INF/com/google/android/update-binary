@@ -1,0 +1,35 @@
+#!/sbin/sh
+# Magisk 模块安装入口（兼容 recovery / 管理器刷入）
+umask 022
+OUTFD=$2
+ZIPFILE=$3
+
+mount /data 2>/dev/null
+
+if [ -f /data/adb/magisk/util_functions.sh ]; then
+  . /data/adb/magisk/util_functions.sh
+  install_module
+elif [ -f /data/adb/ksu/bin/ksu ]; then
+  # KernelSU：直接解包到模块目录
+  MODPATH=/data/adb/modules/vnt2tunkit
+  # 升级时保留用户配置：conf/ 整体暂存，解压后原样还原，
+  # 不再用 rm -rf 清空整个模块目录（否则自定义方案/策略/web_token 全丢）
+  KEEP="$MODPATH/.conf-keep"
+  if [ -d "$MODPATH/files/conf" ]; then
+    rm -rf "$KEEP" 2>/dev/null
+    mv "$MODPATH/files/conf" "$KEEP" 2>/dev/null
+  fi
+  mkdir -p "$MODPATH"
+  unzip -o "$ZIPFILE" -x "META-INF/*" -d "$MODPATH" >/dev/null 2>&1
+  if [ -d "$KEEP" ]; then
+    rm -rf "$MODPATH/files/conf" 2>/dev/null
+    mv "$KEEP" "$MODPATH/files/conf" 2>/dev/null
+  fi
+  echo "  KernelSU 模式安装完成" >&1
+  exit 0
+else
+  echo "! 未检测到 Magisk / KernelSU" >&1
+  exit 1
+fi
+
+exit 0

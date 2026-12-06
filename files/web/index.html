@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>VNT2 控制台</title>
+<style>
+:root{
+  --bg:#0d1117;--card:#161b22;--line:#26303d;--txt:#e6edf3;--dim:#8b98a5;
+  --acc:#3b82f6;--ok:#22c55e;--warn:#f59e0b;--err:#ef4444;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--txt);
+  font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  padding:14px 12px 40px;max-width:760px;margin:0 auto}
+h1{font-size:18px;margin:0 0 4px;font-weight:600}
+.sub{color:var(--dim);font-size:12px;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:14px;margin-bottom:12px}
+.card h2{font-size:14px;margin:0 0 12px;font-weight:600;display:flex;
+  flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between}
+.card h2 span{font-weight:400;font-size:12px;color:var(--dim)}
+.row{display:flex;align-items:center;justify-content:space-between;
+  gap:10px;padding:7px 0;border-bottom:1px solid rgba(38,48,61,.5)}
+.row:last-child{border-bottom:0}
+.row .k{color:var(--dim);font-size:13px;white-space:nowrap}
+.row .v{font-family:ui-monospace,Menlo,monospace;font-size:13px;word-break:break-all;text-align:right}
+.pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12px;
+  font-family:ui-monospace,monospace}
+.pill.on{background:rgba(34,197,94,.15);color:var(--ok)}
+.pill.off{background:rgba(139,152,165,.15);color:var(--dim)}
+.pill.warn{background:rgba(245,158,11,.15);color:var(--warn)}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button{flex:1 1 auto;min-width:88px;padding:10px 12px;border-radius:9px;border:1px solid var(--line);
+  background:#1f2733;color:var(--txt);font-size:14px;cursor:pointer;transition:.15s}
+button:active{transform:scale(.97)}
+button[disabled]{opacity:.45}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button.dan{background:rgba(239,68,68,.14);border-color:rgba(239,68,68,.4);color:#fca5a5}
+input,select,textarea{width:100%;background:#0f151c;color:var(--txt);
+  border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:13px;
+  font-family:inherit}
+textarea{resize:vertical;min-height:62px;font-family:ui-monospace,monospace}
+label.f{display:block;margin:12px 0 5px;font-size:12px;color:var(--dim)}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{flex:0 0 auto;min-width:0;padding:7px 13px;font-size:13px}
+.seg button.act{background:var(--acc);border-color:var(--acc);color:#fff}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chk{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px}
+.chk input{width:auto;flex:0 0 auto}
+.hint{font-size:11.5px;color:var(--dim);line-height:1.55;margin-top:9px}
+#apps{max-height:270px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:2px 10px;margin-top:8px}
+#apps .chk{border-bottom:1px solid rgba(38,48,61,.35)}
+#apps .chk:last-child{border-bottom:0}
+#apps .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#apps .id{color:var(--dim);font-size:11px;font-family:ui-monospace,monospace}
+#log{background:#0a0f14;border:1px solid var(--line);border-radius:8px;
+  padding:10px;font:12px/1.5 ui-monospace,monospace;color:#9fb0c0;
+  max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);
+  background:#1f2733;border:1px solid var(--line);color:var(--txt);padding:9px 16px;border-radius:9px;
+  font-size:13px;opacity:0;pointer-events:none;transition:.25s;z-index:99;max-width:88vw;text-align:center}
+.toast.show{opacity:1}
+.mask{position:fixed;inset:0;background:rgba(5,8,12,.93);display:flex;align-items:center;
+  justify-content:center;padding:24px;z-index:100}
+.mask.hide{display:none}
+.mask .box{background:var(--card);border:1px solid var(--line);border-radius:14px;
+  padding:20px;width:100%;max-width:360px}
+</style>
+</head>
+<body>
+
+<h1>VNT2 TunKit</h1>
+<div class="sub">内核 TUN 模式 · 不占用系统 VPN</div>
+
+<div class="card">
+  <h2>运行状态 <span id="ts">—</span></h2>
+  <div class="row"><span class="k">网络</span><span class="v" id="s-net">—</span></div>
+  <div class="row"><span class="k">接口 / SSID</span><span class="v" id="s-if">—</span></div>
+  <div class="row"><span class="k">监控进程</span><span class="v" id="s-mon">—</span></div>
+  <div class="row"><span class="k">VNT2 隧道</span><span class="v" id="s-vnt">—</span></div>
+  <div class="row"><span class="k">当前方案 / 策略</span><span class="v" id="s-prof">—</span></div>
+  <div class="btns">
+    <button class="pri" onclick="act('start')">启动</button>
+    <button onclick="act('restart')">重启</button>
+    <button class="dan" onclick="act('stop')">停止</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2>方案选择 <span>选中即锁定，不再走自动策略</span></h2>
+  <div class="seg" id="profBtns"></div>
+  <div class="btns"><button onclick="act('auto')">恢复自动策略</button></div>
+
+  <label class="f">新建方案（只能用字母数字 _ -）</label>
+  <div style="display:flex;gap:8px">
+    <input id="new-name" placeholder="例如 home / corp">
+    <button style="flex:0 0 96px" class="pri" onclick="newProfile()">新建</button>
+  </div>
+
+  <label class="f">编辑已有方案</label>
+  <div style="display:flex;gap:8px">
+    <select id="edit-sel"></select>
+    <button style="flex:0 0 96px" onclick="loadProfile()">载入</button>
+  </div>
+
+  <div id="editor" style="display:none;margin-top:10px">
+    <label class="f">隧道配置 <code id="edit-title"></code></label>
+    <textarea id="edit-conf" style="min-height:190px"></textarea>
+    <label class="f">路由（TUN_DEV / VNT_LAN）</label>
+    <textarea id="edit-route" style="min-height:60px"></textarea>
+    <div class="btns">
+      <button class="pri" onclick="saveProfile()">保存方案</button>
+      <button class="dan" onclick="delProfile()">删除方案</button>
+    </div>
+    <div class="hint">保存后面板写回 profiles/&lt;名&gt;.conf；若该方案正在使用，请点「重启」让新配置生效。</div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>网络条件触发 <span>按当前网络自动切换方案</span></h2>
+  <div class="grid2">
+    <div><label class="f">轮询间隔（秒）</label><input id="p-poll" type="number" min="1" max="120"></div>
+    <div><label class="f">稳定防抖（秒）</label><input id="p-stable" type="number" min="1" max="300"></div>
+  </div>
+  <div id="netBlocks"></div>
+  <div class="chk" style="margin-top:10px"><input type="checkbox" id="p-sync"><span>切换方案前回写当前配置（保留在 VNT 原生面板里的改动）</span></div>
+  <label class="f">SSID 规则（每行一条：SSID模式:方案名:true/false，支持 * 通配）</label>
+  <textarea id="p-ssid" placeholder="MyHomeWiFi:wifi:true&#10;*Corp*:wifi:false"></textarea>
+  <div class="btns"><button class="pri" onclick="savePolicy()">保存网络条件</button></div>
+</div>
+
+<div class="card">
+  <h2>分流规则 <span>按应用 / 目的地址</span></h2>
+  <div class="chk"><input type="checkbox" id="sp-en" onchange="renderApps()"><span>启用分流（关闭时命中规则不生效）</span></div>
+  <label class="f">模式</label>
+  <div class="seg">
+    <button id="m-lan" onclick="setMode('lan')">仅内网可达</button>
+    <button id="m-full" onclick="setMode('full')">全隧道（需服务端支持）</button>
+  </div>
+  <label class="f">按应用（勾选后该应用流量进入 VNT）</label>
+  <input id="sp-search" placeholder="搜索应用名 / 包名" oninput="renderApps()" style="margin-bottom:6px">
+  <div id="apps"></div>
+  <label class="f">按目的地址（每行一个 CIDR）</label>
+  <textarea id="sp-dest" placeholder="192.168.50.0/24"></textarea>
+  <label class="f">排除地址（始终走系统默认路由）</label>
+  <textarea id="sp-exc" placeholder="10.1.1.0/24"></textarea>
+
+  <label class="f">共存设置（同时跑另一个 tun 隧道时填，用于冲突检测）</label>
+  <div class="grid2">
+    <div><input id="sp-peer" placeholder="对端网卡名，如 tailscale0"></div>
+    <div><input id="sp-peerlan" placeholder="对端网段，如 100.64.0.0/10"></div>
+  </div>
+  <div class="grid2" style="margin-top:8px">
+    <div><input id="sp-table" placeholder="路由表号（默认 1001）"></div>
+    <div><input id="sp-rulebase" placeholder="规则起始优先级（默认 10000）"></div>
+  </div>
+
+  <div class="btns"><button class="pri" onclick="saveSplit()">保存并应用分流</button></div>
+  <div class="hint">原理：独立路由表 + ip rule。按应用依赖内核 uidrange 支持（一般 4.x 内核以上）。「全隧道」若服务端未开转发会断网，建议先用「仅内网可达」验证。</div>
+</div>
+
+<div class="card">
+  <h2>冲突检测 <span>启动前自动检查，E 级会直接拒绝启动</span></h2>
+  <div id="cf-list"><div class="hint">检测中…</div></div>
+  <div class="btns"><button onclick="loadConflicts()">重新检测</button></div>
+  <div class="hint">
+    检查项：网卡名是否被占用、私网网段是否与其它接口重叠、ip rule 优先级区间是否被插队、路由表是否被写入非本模块路由、是否有重复实例、/dev/tun 是否可用；配置对端隧道后，还会检查对端是否在线、是否与我方网卡同名、是否已接管默认路由、网段是否撞车。
+  </div>
+</div>
+
+<div class="card">
+  <h2>VNT 原生管理面板 <span>由 vnt2 自身提供</span></h2>
+  <div class="row"><span class="k">地址</span><span class="v" id="s-web">—</span></div>
+  <div class="btns"><button class="pri" onclick="openVntWeb()">打开 VNT 管理界面</button></div>
+  <div class="hint">该面板由 vnt2_web 提供，随隧道进程一起启停；隧道未运行时打不开。地址在 web.conf 的 native_addr 设置，令牌与本页面共用。</div>
+</div>
+
+<div class="card">
+  <h2>运行日志 <span id="logs-ts">—</span></h2>
+  <div id="log">加载中…</div>
+  <div class="btns"><button onclick="loadLogs()">刷新日志</button></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="mask hide" id="auth">
+  <div class="box">
+    <h1 style="font-size:16px">需要访问令牌</h1>
+    <div class="sub">令牌可在终端执行<br><code>sh files/bin/webd.sh status</code> 查看</div>
+    <input id="tok-in" placeholder="粘贴令牌" autocomplete="off">
+    <div class="btns">
+      <button class="pri" onclick="setToken()">确定</button>
+    </div>
+  </div>
+</div>
+
+<script>
+var API = 'cgi-bin/api.sh';
+var TOKEN = localStorage.getItem('vnt_token') || '';
+var S = { profiles:[], apps:[], sel:{}, policy:null, split:null, mode:'lan' };
+
+function qs(o){
+  var a=[];
+  for(var k in o) a.push(k+'='+encodeURIComponent(o[k]===null?'':o[k]));
+  if(TOKEN) a.push('token='+encodeURIComponent(TOKEN));
+  return a.join('&');
+}
+function api(a, extra){
+  var o = extra || {};
+  o.a = a;
+  return fetch(API+'?'+qs(o), {cache:'no-store'})
+    .then(function(r){ return r.json(); })
+    .catch(function(){ return {ok:false, err:'请求失败'}; });
+}
+function toast(m){
+  var t=document.getElementById('toast');
+  t.textContent=m; t.classList.add('show');
+  clearTimeout(t._h); t._h=setTimeout(function(){t.classList.remove('show');},1800);
+}
+function setToken(){
+  var v=document.getElementById('tok-in').value.trim();
+  if(!v){ toast('请输入令牌'); return; }
+  TOKEN=v; localStorage.setItem('vnt_token', v);
+  document.getElementById('auth').classList.add('hide');
+  reloadAll();
+}
+function needAuth(){ document.getElementById('auth').classList.remove('hide'); }
+/* HTML 转义：所有拼进 innerHTML 的后端数据都要过一遍，防止配置名/日志/冲突消息注入脚本 */
+function esc(s){
+  return String(s==null?'':s).replace(/[&<>"']/g,function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function pill(v){ return '<span class="pill '+(v?'on':'off')+'">'+(v?'ON':'OFF')+'</span>'; }
+
+function act(a){
+  api(a).then(function(r){
+    if(!r.ok){ if(r.err==='auth') return needAuth(); toast(r.err||'操作失败'); return; }
+    toast(r.msg||'完成'); setTimeout(refresh, 600);
+  });
+}
+
+function refresh(){
+  api('status').then(function(r){
+    if(!r.ok){ if(r.err==='auth') return needAuth(); return; }
+    document.getElementById('ts').textContent = new Date().toLocaleTimeString();
+    document.getElementById('s-net').textContent = r.net || '—';
+    document.getElementById('s-if').textContent = (r.iface||'—') + (r.ssid ? ' / '+r.ssid : '');
+    document.getElementById('s-mon').innerHTML = pill(r.monitor);
+    document.getElementById('s-vnt').innerHTML = r.vnt==='on'
+      ? '<span class="pill on">RUNNING</span>'
+      : '<span class="pill off">STOPPED</span>';
+    document.getElementById('s-prof').textContent =
+      (r.profile || '-') + ' / ' + (r.override==='auto' ? '自动' : '锁定');
+    document.getElementById('s-web').textContent = r.vntweb ? ('http://'+r.vntweb) : '未配置';
+    S.mode = (r.split && r.split.mode) || 'lan';
+    var k=document.getElementById('sp-en');
+    if(r.split) k.checked = r.split.enable;
+    paintMode();
+  });
+}
+
+function loadProfiles(){
+  api('profiles').then(function(r){
+    if(!r.ok) return;
+    S.profiles = r.list||[];
+    var h='';
+    S.profiles.forEach(function(n){
+      h += '<button data-p="'+esc(n)+'" onclick="pickProfile(\''+esc(n)+'\')">'+esc(n)+'</button>';
+    });
+    document.getElementById('profBtns').innerHTML = h || '<div class="hint">profiles 目录下无方案</div>';
+    document.getElementById('edit-sel').innerHTML = S.profiles.map(function(n){
+      return '<option value="'+esc(n)+'">'+esc(n)+'</option>';
+    }).join('');
+    renderNetBlocks();
+  });
+}
+
+/* ---------- 方案编辑 ---------- */
+var EDIT_NAME = '';
+function newProfile(){
+  var v = document.getElementById('new-name').value.trim();
+  if(!/^[A-Za-z0-9_-]+$/.test(v)){ toast('方案名只能用字母数字 _ -'); return; }
+  api('profile_new',{name:v}).then(function(r){
+    if(!r.ok){ if(r.err==='auth') return needAuth(); toast(r.err); return; }
+    toast(r.msg); document.getElementById('new-name').value='';
+    loadProfiles();
+    setTimeout(function(){
+      document.getElementById('edit-sel').value = v;
+      loadProfile();
+    }, 500);
+  });
+}
+function loadProfile(){
+  var n = document.getElementById('edit-sel').value;
+  if(!n){ toast('没有可选方案'); return; }
+  api('profile_get',{name:n}).then(function(r){
+    if(!r.ok){ if(r.err==='auth') return needAuth(); toast(r.err); return; }
+    EDIT_NAME = n;
+    document.getElementById('editor').style.display = 'block';
+    document.getElementById('edit-title').textContent = n;
+    document.getElementById('edit-conf').value = r.conf || '';
+    document.getElementById('edit-route').value = r.route || '';
+  });
+}
+function saveProfile(){
+  if(!EDIT_NAME){ toast('请先载入方案'); return; }
+  var conf = document.getElementById('edit-conf').value;
+  var route = document.getElementById('edit-route').value;
+  if(!conf.trim()){ toast('配置不能为空'); return; }
+  fetch(API, {
+    method:'POST',
+    headers:{'Content-Type':'application/x-www-form-urlencoded'},
+    body: new URLSearchParams({a:'profile_save', name:EDIT_NAME, conf:conf, route:route, token:TOKEN})
+  }).then(function(r){ return r.json(); })
+    .then(function(r){
+      if(!r.ok){ if(r.err==='auth') return needAuth(); toast(r.err); return; }
+      toast(r.msg); loadProfiles();
+    }).catch(function(){ toast('保存失败'); });
+}
+function delProfile(){
+  if(!EDIT_NAME){ toast('请先载入方案'); return; }
+  if(!confirm('确定删除方案 '+EDIT_NAME+' ？')) return;
+  api('profile_del',{name:EDIT_NAME}).then(function(r){
+    if(!r.ok){ if(r.err==='auth') return needAuth(); toast(r.err); return; }
+    toast(r.msg);
+    document.getElementById('editor').style.display='none';
+    EDIT_NAME='';
+    loadProfiles(); refresh();
+  });
+}
+function pickProfile(n){
+  api('setprofile',{name:n}).then(function(r){
+    if(!r.ok){ if(r.err==='auth') return needAuth(); toast(r.err); return; }
+    toast('已锁定 '+n); refresh();
+  });
+}
+
+function netBlock(key,label){
+  var p = S.policy ? S.policy[key] : {vnt:'false',profile:'wifi',ts:'true'};
+  var opts = S.profiles.map(function(n){
+    return '<option value="'+esc(n)+'"'+(n===p.profile?' selected':'')+'>'+esc(n)+'</option>';
+  }).join('');
+  return '<label class="f">'+label+'</label>'
+    + '<div class="chk"><input type="checkbox" id="v-'+key+'" '+(p.vnt==='true'?'checked':'')+'>'
+    + '<span>启用 VNT2</span></div>'
+    + '<select id="pr-'+key+'">'+opts+'</select>';
+}
+function renderNetBlocks(){
+  var h = netBlock('wifi','📶 Wi-Fi 网络') + netBlock('mobile','📱 移动数据网络') + netBlock('offline','✈️ 无网络');
+  document.getElementById('netBlocks').innerHTML = h;
+}
+
+function loadPolicy(){
+  api('getpolicy').then(function(r){
+    if(!r.ok) return;
+    S.policy = {wifi:r.wifi, mobile:r.mobile, offline:r.offline};
+    document.getElementById('p-poll').value = r.poll;
+    document.getElementById('p-stable').value = r.stable;
+    document.getElementById('p-sync').checked = (r.sync_back !== 'false');
+    document.getElementById('p-ssid').value = (r.ssid_rules||'').replace(/^\s+/,'').replace(/\s+/g,'\n');
+    renderNetBlocks();
+  });
+}
+function ck(id){ var e=document.getElementById(id); return e && e.checked ? 'true':'false'; }
+function savePolicy(){
+  if(!S.policy){ toast('数据未加载'); return; }
+  var data = {
+    poll: document.getElementById('p-poll').value || 5,
+    stable: document.getElementById('p-stable').value || 10,
+    sync_back: document.getElementById('p-sync').checked ? 'true' : 'false',
+    ssid_rules: document.getElementById('p-ssid').value.replace(/\n/g,'\n'),
+    wifi_vnt: ck('v-wifi'),   wifi_profile: document.getElementById('pr-wifi').value,
+    mobile_vnt: ck('v-mobile'), mobile_profile: document.getElementById('pr-mobile').value,
+    offline_vnt: ck('v-offline'), offline_profile: document.getElementById('pr-offline').value
+  };
+  api('setpolicy', data).then(function(r){
+    if(!r.ok){ if(r.err==='auth') return needAuth(); toast(r.err); return; }
+    toast('网络条件已保存'); refresh();
+  });
+}
+
+function paintMode(){
+  document.getElementById('m-lan').className  = S.mode==='lan'  ? 'act':'';
+  document.getElementById('m-full').className = S.mode==='full' ? 'act':'';
+}
+function setMode(m){ S.mode=m; paintMode(); }
+
+function loadApps(){
+  api('apps').then(function(r){
+    if(!r.ok) return;
+    S.apps = r.list||[];
+    renderApps();
+  });
+}
+function renderApps(){
+  var box=document.getElementById('apps');
+  if(!S.apps.length){ box.innerHTML='<div class="hint">读取不到应用列表（需 root 权限执行 pm）</div>'; return; }
+  var kw=(document.getElementById('sp-search').value||'').toLowerCase();
+  var h='';
+  S.apps.forEach(function(a){
+    if(kw && a.pkg.toLowerCase().indexOf(kw)<0 && a.uid.indexOf(kw)<0) return;
+    var on = S.sel[a.uid] ? 'checked':'';
+    h += '<div class="chk"><input type="checkbox" data-uid="'+esc(a.uid)+'" '+on+' onchange="toggleApp(this)">'
+      + '<span class="nm">'+esc(a.pkg)+'</span><span class="id">'+esc(a.uid)+'</span></div>';
+  });
+  box.innerHTML = h || '<div class="hint">无匹配应用</div>';
+}
+function toggleApp(el){
+  var uid=el.getAttribute('data-uid');
+  if(el.checked) S.sel[uid]=true; else delete S.sel[uid];
+}
+
+function loadSplit(){
+  api('getsplit').then(function(r){
+    if(!r.ok) return;
+    S.mode = r.mode || 'lan';
+    document.getElementById('sp-en').checked = r.enable===true;
+    document.getElementById('sp-dest').value = (r.dest||'').split(' ').filter(Boolean).join('\n');
+    document.getElementById('sp-exc').value  = (r.exclude||'').split(' ').filter(Boolean).join('\n');
+    document.getElementById('sp-peer').value = r.peer_tun || '';
+    document.getElementById('sp-peerlan').value = r.peer_lan || '';
+    document.getElementById('sp-table').value = r.table_id || '';
+    S.sel={};
+    (r.apps||'').split(' ').filter(Boolean).forEach(function(a){
+      var uid=a.split(':')[0];
+      if(uid) S.sel[uid]=true;
+    });
+    loadApps(); paintMode();
+  });
+}
+function saveSplit(){
+  var apps=[];
+  for(var uid in S.sel){
+    if(!S.sel[uid]) continue;
+    var pkg='';
+    for(var i=0;i<S.apps.length;i++) if(S.apps[i].uid===uid){ pkg=S.apps[i].pkg; break; }
+    apps.push(uid+':'+pkg);
+  }
+  var dest = document.getElementById('sp-dest').value.split('\n').map(function(x){return x.trim();}).filter(Boolean).join(',');
+  var exc  = document.getElementById('sp-exc').value.split('\n').map(function(x){return x.trim();}).filter(Boolean).join(',');
+  api('setsplit',{
+    enable: document.getElementById('sp-en').checked ? 'true':'false',
+    mode: S.mode, apps: apps.join(','), dest: dest, exclude: exc,
+    peer_tun: document.getElementById('sp-peer').value.trim(),
+    peer_lan: document.getElementById('sp-peerlan').value.trim(),
+    table_id: document.getElementById('sp-table').value.trim(),
+    rule_base: document.getElementById('sp-rulebase').value.trim()
+  }).then(function(r){
+    if(!r.ok){ if(r.err==='auth') return needAuth(); toast(r.err); return; }
+    toast('分流已应用'); refresh(); loadConflicts();
+  });
+}
+
+function openVntWeb(){
+  api('weburl').then(function(r){
+    if(!r.ok){ toast('读取失败'); return; }
+    if(!r.url){ toast('未配置原生面板地址'); return; }
+    window.open(r.url, '_blank');
+  });
+}
+
+function loadLogs(){
+  api('logs').then(function(r){
+    if(!r.ok) return;
+    document.getElementById('log').textContent = r.text || '(空)';
+    document.getElementById('logs-ts').textContent = new Date().toLocaleTimeString();
+  });
+}
+
+function loadConflicts(){
+  api('conflicts').then(function(r){
+    var box = document.getElementById('cf-list');
+    if(!r.ok){ box.innerHTML = '<div class="hint">检测失败</div>'; return; }
+    var list = r.list || [];
+    if(!list.length){ box.innerHTML = '<div class="hint">无冲突</div>'; return; }
+    box.innerHTML = list.map(function(it){
+      var cls = it.level === 'E' ? 'pill off' : (it.level === 'W' ? 'pill warn' : 'pill on');
+      var tag = it.level === 'E' ? '冲突' : (it.level === 'W' ? '警告' : '正常');
+      return '<div class="row"><span class="k"><span class="'+esc(cls)+'">'+esc(tag)+'</span></span>'
+        + '<span class="v" style="text-align:left;flex:1">'+esc(it.msg)+'</span></div>';
+    }).join('');
+  });
+}
+
+function reloadAll(){
+  refresh(); loadProfiles(); loadPolicy(); loadSplit(); loadLogs(); loadConflicts();
+}
+
+reloadAll();
+setInterval(function(){
+  if(!document.getElementById('auth').classList.contains('hide')) return;
+  refresh(); loadLogs();
+}, 8000);
+</script>
+</body>
+</html>

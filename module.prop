@@ -1,0 +1,7 @@
+id=vnt2tunkit
+name=VNT2 TunKit
+version=0.1.0
+versionCode=1
+author=Custom
+description=内核TUN运行/不占用系统VPN/按网络状态自动启停与切换方案/原生Web管理
+minMagisk=24000

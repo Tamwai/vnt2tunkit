@@ -1,0 +1,13 @@
+# 本地预览/临时文件（含 mock 数据的截图，不作为项目资料上传）
+.preview/
+
+# 设备运行时生成，不应入库
+files/conf/web_token
+files/conf/active.conf
+files/state/
+files/log/
+
+# 系统/编辑器
+.DS_Store
+Thumbs.db
+*.swp
