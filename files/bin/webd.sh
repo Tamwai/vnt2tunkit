@@ -37,8 +37,22 @@ find_bb() {
 BB=$(find_bb)
 
 pid_running() {
-  [ -f "$MODDIR/files/state/web.pid" ] || return 1
-  kill -0 "$(cat "$MODDIR/files/state/web.pid")" 2>/dev/null
+  # selfheal-v1: 校验 pid 真在跑且是本模块的 httpd；
+  # 过期/被复用的 pid 清掉，避免误判"已在运行"导致面板起不来
+  _WF="$MODDIR/files/state/web.pid"
+  [ -f "$_WF" ] || return 1
+  _WP=$(cat "$_WF" 2>/dev/null)
+  case "$_WP" in ''|*[!0-9]*) rm -f "$_WF"; return 1 ;; esac
+  kill -0 "$_WP" 2>/dev/null || { rm -f "$_WF"; return 1; }
+  if [ -r "/proc/$_WP/cmdline" ]; then
+    _WC=$(tr '\0' ' ' < "/proc/$_WP/cmdline" 2>/dev/null)
+    case "$_WC" in
+      *httpd*"$ROOT"*) : ;;
+      *httpd*"127.0.0.1:$WEB_PORT"*) : ;;
+      *) rm -f "$_WF"; return 1 ;;
+    esac
+  fi
+  return 0
 }
 
 do_start() {
@@ -61,6 +75,13 @@ do_start() {
 
   setsid "$BB" httpd -f -p "127.0.0.1:$WEB_PORT" -h "$ROOT" >>"$LOG" 2>&1 &
   echo $! > "$MODDIR/files/state/web.pid"
+  # selfheal-v1: httpd 秒退（如端口被占）时清掉假 pid 并报错，
+  # 不留过期 pid 让下次 start 误判已在运行
+  sleep 1
+  if ! pid_running; then
+    echo "Web 服务启动失败（httpd 已退出，查 $LOG）"
+    return 1
+  fi
   echo "Web 服务已启动：http://127.0.0.1:$WEB_PORT"
   echo "访问令牌：$(cat "$TOKFILE" 2>/dev/null)"
 }

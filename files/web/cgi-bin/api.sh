@@ -89,7 +89,8 @@ fail() {
 # ---------- 鉴权 ----------
 AUTH_TOKEN=$(cat "$TOKFILE" 2>/dev/null)
 REQ_TOKEN=$(getparam token)
-if [ -n "$AUTH_TOKEN" ] && [ "$REQ_TOKEN" != "$AUTH_TOKEN" ]; then
+# token 文件缺失/为空时一律拒绝，避免服务运行中 token 被删后裸奔
+if [ -z "$AUTH_TOKEN" ] || [ "$REQ_TOKEN" != "$AUTH_TOKEN" ]; then
   fail "auth"
 fi
 
@@ -141,6 +142,7 @@ status)
   detect_network
   read_split
   WEBL=$(vnt_web_listen)
+  TUNIP=$(ip -4 addr show tun-vnt2 2>/dev/null | grep -oE 'inet [0-9.]+/[0-9]+' | head -1 | cut -d' ' -f2)
   cat <<EOF
 {"ok":true
 ,"net":"$(jesc "$NET_STATE")"
@@ -149,6 +151,7 @@ status)
 ,"monitor":$(monitor_running && echo true || echo false)
 ,"vnt":"$(jesc "$(cur_vnt)")"
 ,"profile":"$(jesc "$(cur_profile)")"
+ ,"tun_ip":"$(jesc "$TUNIP")"
 ,"override":"$(jesc "$(cur_override)")"
 ,"vntweb":"$(jesc "$WEBL")"
 ,"split":{"enable":$( [ "$SP_ENABLE" = "true" ] && echo true || echo false ),"mode":"$(jesc "$SP_MODE")"}
@@ -206,6 +209,15 @@ profile_save)
   RTXT=$(urldecode "$(getparam route)")
   valid_name "$NAME" || fail "方案名只能用字母数字下划线中划线"
   [ -z "$TXT" ] && fail "配置内容为空"
+  case "$TXT" in *'你的服务器地址'*|*'你的网络编号'*) fail "配置还是模板占位符，未保存" ;; esac
+  echo "$TXT" | grep -qE '^[[:space:]]*server[[:space:]]*=' || fail "配置缺 server，未保存"
+  echo "$TXT" | grep -qE '^[[:space:]]*ip[[:space:]]*=' || fail "配置缺 ip（虚拟 IP），未保存"
+  TXT=$(echo "$TXT" | sed -E 's/^[[:space:]]*tun_name[[:space:]]*=.*/tun_name = "tun-vnt2"/; s/^[[:space:]]*device_mode[[:space:]]*=.*/device_mode = "tun"/')
+  echo "$TXT" | grep -qE '^[[:space:]]*tun_name[[:space:]]*=' || TXT="$TXT
+tun_name = \"tun-vnt2\""
+  echo "$TXT" | grep -qE '^[[:space:]]*device_mode[[:space:]]*=' || TXT="$TXT
+device_mode = \"tun\""
+  [ -f "$PROFILE_DIR/$NAME.conf" ] && cp "$PROFILE_DIR/$NAME.conf" "$PROFILE_DIR/$NAME.conf.bak"
   printf '%s\n' "$TXT" > "$PROFILE_DIR/$NAME.conf"
   if [ -n "$RTXT" ]; then
     printf '%s\n' "$RTXT" > "$PROFILE_DIR/$NAME.route"
@@ -356,6 +368,11 @@ setsplit)
   case "$TBL" in ''|*[!0-9]*) TBL=1001 ;; esac
   case "$RB" in ''|*[!0-9]*) RB=10000 ;; esac
   case "$EB" in ''|*[!0-9]*) EB=9000 ;; esac
+  # 与 setpolicy 一致的白名单化：杜绝换行注入任意 split.conf 配置行
+  EN=$(norm_bool "$EN")
+  case "$MD" in lan|full) ;; *) MD=lan ;; esac
+  valid_name "$PT" || PT=""
+  case "$PL" in ''|*[!0-9./]*) PL="" ;; esac
 
   {
     echo "# 由 Web 管理界面生成"
@@ -370,13 +387,19 @@ setsplit)
     echo "exc_base = $EB"
     echo "exc_max = 19"
     echo "$APPS" | tr ',' '\n' | while IFS= read -r a; do
-      a=$(echo "$a" | xargs); [ -z "$a" ] && continue; echo "app = $a"
+      a=$(echo "$a" | xargs); [ -z "$a" ] && continue
+      case "$a" in *[!0-9]*) continue ;; esac
+      echo "app = $a"
     done
     echo "$DEST" | tr ',' '\n' | while IFS= read -r d; do
-      d=$(echo "$d" | xargs); [ -z "$d" ] && continue; echo "dest = $d"
+      d=$(echo "$d" | xargs); [ -z "$d" ] && continue
+      case "$d" in *[!0-9./]*) continue ;; esac
+      echo "dest = $d"
     done
     echo "$EXC" | tr ',' '\n' | while IFS= read -r e; do
-      e=$(echo "$e" | xargs); [ -z "$e" ] && continue; echo "exclude_dest = $e"
+      e=$(echo "$e" | xargs); [ -z "$e" ] && continue
+      case "$e" in *[!0-9./]*) continue ;; esac
+      echo "exclude_dest = $e"
     done
   } > "$MODDIR/files/conf/split.conf"
 
@@ -410,12 +433,112 @@ conflicts)
 
 weburl)
   WEBL=$(vnt_web_listen)
+  TUNIP=$(ip -4 addr show tun-vnt2 2>/dev/null | grep -oE 'inet [0-9.]+/[0-9]+' | head -1 | cut -d' ' -f2)
   # 原生面板令牌与模块共用，拼到 URL 里实现免输入跳转
   if [ -n "$WEBL" ]; then
     printf '{"ok":true,"url":"%s"}' "$(jesc "http://$WEBL/?token=$AUTH_TOKEN")"
   else
     printf '{"ok":true,"url":""}'
   fi
+  ;;
+
+firstrun)
+  _ph=0
+  for _f in "$MODDIR"/files/conf/profiles/*.conf; do
+    grep -q '你的服务器地址\|你的网络编号' "$_f" 2>/dev/null && _ph=1
+  done
+  printf '{"ok":true,"placeholder":%s}' "$_ph"
+  ;;
+
+about)
+  _mv=$(grep '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)
+  _vc=$(grep '^versionCode=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)
+  _vv=$("$MODDIR/files/vnt2" --version 2>/dev/null | head -1)
+  printf '{"ok":true,"module_version":"%s","version_code":"%s","vnt_version":"%s"}' "$(jesc "$_mv")" "$(jesc "$_vc")" "$(jesc "$_vv")"
+  ;;
+
+peers)
+  # 转发原生面板的在线设备接口
+  _na=$(grep -E '^[[:space:]]*native_addr[[:space:]]*=' "$MODDIR/files/conf/web.conf" 2>/dev/null | head -1 | cut -d= -f2 | xargs)
+  [ -z "$_na" ] && _na="127.0.0.1:18999"
+  curl -s --compressed -H "Authorization: Bearer $AUTH_TOKEN" "http://$_na/api/peers?file_name=active.run.conf&token=$AUTH_TOKEN" 2>/dev/null || printf '{"code":1,"msg":"native panel unreachable"}'
+  ;;
+
+client_list)
+  _x=/data/data/com.rustvnt.vntapp/shared_prefs/vnt_profiles.xml
+  [ -f "$_x" ] || fail "本机未装 VNT 客户端"
+  _cnt=$(sed 's/&quot;/"/g' "$_x" | grep -o '"name":"[^"]*"' | wc -l)
+  _out=""; _i=0
+  while [ $_i -lt $_cnt ]; do
+    _i=$((_i+1))
+    _n=$(sed 's/&quot;/"/g' "$_x" | grep -o '"name":"[^"]*"' | sed -n "${_i}p" | sed 's/"name":"//;s/"$//')
+    [ -z "$_n" ] && _n="client-$_i"
+    [ $_i -gt 1 ] && _out="$_out,"
+    _out="$_out\"$_n\""
+  done
+  printf '{"ok":true,"names":[%s]}' "$_out"
+  ;;
+
+client_import)
+  _want=$(urldecode "$(getparam name)")
+  _idx=$(urldecode "$(getparam idx)")
+  case "$_idx" in ''|*[!0-9]*) _idx=1;; esac
+  _x=/data/data/com.rustvnt.vntapp/shared_prefs/vnt_profiles.xml
+  [ -f "$_x" ] || fail "本机未装 VNT 客户端"
+  _tmp="$MODDIR/files/state/.client_import.tmp"
+  # 取第 idx 份配置的 json 对象并转 TOML
+  _seg="$MODDIR/files/state/.client_seg.tmp"
+  sed 's/&quot;/"/g; s/\\"/"/g; s/&amp;/\&/g' "$_x" | awk -v idx="$_idx" 'BEGIN{RS="\"json\":"} NR==idx+1{seg=$0; sub(/},"name".*/,"",seg); print seg}' > "$_seg"
+  : > "$_tmp"
+  for _k in network_code password device_name ip device_id cert_mode punch_model; do
+    _v=$(sed -n "s/.*\"$_k\":\"\([^\"]*\)\".*/\1/p" "$_seg" | head -1)
+    [ -n "$_v" ] && printf '%s = "%s"\n' "$_k" "$_v" >> "$_tmp"
+  done
+  for _k in server input output peer_address turn subnet_mapping port_mapping udp_stun tcp_stun; do
+    _v=$(sed -n "s/.*\"$_k\":\(\[[^]]*\]\).*/\1/p" "$_seg" | head -1)
+    [ -n "$_v" ] && [ "$_v" != "[]" ] && printf '%s = %s\n' "$_k" "$_v" >> "$_tmp"
+  done
+  for _k in mtu compress no_punch allow_mapping auto_sync_subnet rtx fec no_broadcast no_nat allow_ikev2; do
+    _v=$(sed -n "s/.*\"$_k\":\(true\|false\|[0-9][0-9]*\).*/\1/p" "$_seg" | head -1)
+    [ -n "$_v" ] && printf '%s = %s\n' "$_k" "$_v" >> "$_tmp"
+  done
+  rm -f "$_seg"
+  grep -q '^server'  "$_tmp" || { rm -f "$_tmp"; fail "导入内容不是有效配置"; }
+  echo 'tun_name = "tun-vnt2"' >> "$_tmp"
+  echo 'device_mode = "tun"' >> "$_tmp"
+  _safe=$(printf '%s' "$_want" | tr -cd 'A-Za-z0-9_-')
+  [ -n "$_safe" ] || _safe="client-$_idx"
+  cp "$_tmp" "$MODDIR/files/conf/profiles/$_safe.conf"
+  printf 'TUN_DEV=tun-vnt2\nVNT_LAN=10.26.0.0/24\n' > "$MODDIR/files/conf/profiles/$_safe.route"
+  rm -f "$_tmp"
+  printf '{"ok":true,"msg":"已导入为方案 %s，去方案页检查后切换"}' "$_safe"
+  ;;
+
+device_get)
+  # 当前方案里已填的设备码（没有则为空）
+  CUR_DEV=$(sed -n 's/^[[:space:]]*device_id[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$MODDIR/files/conf/active.conf" 2>/dev/null | head -1)
+  # 本机 VNT 客户端的设备码（装过客户端才有）
+  LOCAL_DEV=$(sed -n 's/.*name="device_id">\([^<]*\)<.*/\1/p' /data/data/com.rustvnt.vntapp/shared_prefs/vnt_profiles.xml 2>/dev/null | head -1)
+  printf '{"ok":true,"current":"%s","local":"%s"}' "$(jesc "$CUR_DEV")" "$(jesc "$LOCAL_DEV")"
+  ;;
+
+device_set)
+  DEV=$(urldecode "$(getparam device_id)")
+  case "$DEV" in
+    [0-9a-fA-F]*-[0-9a-fA-F]*-[0-9a-fA-F]*-[0-9a-fA-F]*-[0-9a-fA-F]*) ;;
+    *) fail "设备码格式不对，应为 UUID" ;;
+  esac
+  case "$DEV" in *[!0-9a-fA-F-]*) fail "设备码只能含十六进制和连字符" ;; esac
+  for f in "$PROFILE_DIR"/*.conf "$MODDIR/files/conf/active.conf"; do
+    [ -f "$f" ] || continue
+    if grep -q '^[[:space:]]*device_id[[:space:]]*=' "$f"; then
+      sed -i "s|^[[:space:]]*device_id[[:space:]]*=.*|device_id = \"$DEV\"|" "$f"
+    else
+      printf 'device_id = "%s"\n' "$DEV" >> "$f"
+    fi
+  done
+  log "Web：设备码已更新"
+  printf '{"ok":true,"msg":"设备码已保存到全部方案，重启隧道生效"}'
   ;;
 
 *)

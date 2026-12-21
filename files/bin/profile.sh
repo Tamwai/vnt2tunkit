@@ -11,7 +11,7 @@ POLICY="$MODDIR/files/conf/policy.conf"
 # v2.0：files/vnt2 是 vnt2_web（隧道 + 原生面板同进程）。
 # 面板监听地址从 web.conf 的 native_addr 读取，令牌复用模块 web_token。
 WEB_CONF="$MODDIR/files/conf/web.conf"
-NATIVE_ADDR="127.0.0.1:8899"
+NATIVE_ADDR="127.0.0.1:18999"
 if [ -f "$WEB_CONF" ]; then
   _na=$(grep -E '^[[:space:]]*native_addr[[:space:]]*=' "$WEB_CONF" 2>/dev/null | head -1 | cut -d= -f2 | xargs)
   [ -n "$_na" ] && NATIVE_ADDR="$_na"
@@ -124,7 +124,63 @@ decide() {
 
 # ---------- VNT2 进程控制 ----------
 vnt_running() {
-  [ -f "$STATE_DIR/vnt.pid" ] && kill -0 "$(cat "$STATE_DIR/vnt.pid")" 2>/dev/null
+  # selfheal-v1: 不能只 kill -0，pid 文件过期/被别的进程复用时会误判在运行
+  [ -f "$STATE_DIR/vnt.pid" ] || return 1
+  _VP=$(cat "$STATE_DIR/vnt.pid" 2>/dev/null)
+  case "$_VP" in ''|*[!0-9]*) rm -f "$STATE_DIR/vnt.pid"; return 1 ;; esac
+  kill -0 "$_VP" 2>/dev/null || { rm -f "$STATE_DIR/vnt.pid"; return 1; }
+  if [ -r "/proc/$_VP/cmdline" ]; then
+    _VC=$(tr '\0' ' ' < "/proc/$_VP/cmdline" 2>/dev/null)
+    case "$_VC" in
+      *"$VNT_BIN"*) : ;;
+      *) rm -f "$STATE_DIR/vnt.pid"; return 1 ;;
+    esac
+  fi
+  return 0
+}
+
+vnt_alive() {
+  # selfheal-v1: 进程在 + tun 接口在，才算隧道真活着
+  vnt_running || return 1
+  _ATUN=$(grep -E '^[[:space:]]*TUN_DEV[[:space:]]*=' "$ACTIVE_ROUTE" 2>/dev/null | head -1 | cut -d= -f2 | xargs)
+  [ -z "$_ATUN" ] && _ATUN="tun-vnt2"
+  ip link show dev "$_ATUN" >/dev/null 2>&1
+}
+
+# 原生面板端口自动避让：被占就 +100 换空闲端口并写回 web.conf
+pick_free_port() {
+  _host=${NATIVE_ADDR%:*}; _port=${NATIVE_ADDR##*:}
+  _try=0
+  while [ "$_try" -lt 10 ]; do
+    if ss -tln 2>/dev/null | grep -qE "[:.]${_port}[[:space:]]"; then
+      _port=$((_port + 100)); _try=$((_try + 1))
+    else
+      break
+    fi
+  done
+  if [ "$_host:$_port" != "$NATIVE_ADDR" ]; then
+    log "原生面板端口 $NATIVE_ADDR 被占，自动避让到 $_host:$_port"
+    NATIVE_ADDR="$_host:$_port"
+    sed -i "s|^[[:space:]]*native_addr[[:space:]]*=.*|native_addr = $NATIVE_ADDR|" "$WEB_CONF" 2>/dev/null
+  fi
+}
+
+# DNS 兜底：root 进程系统 DNS 可能被透明代理拦截，启动前用 DoH 把
+# active.conf 里 server 的域名解析成 IP（配置里仍填域名，IP 变自动跟上）
+resolve_servers() {
+  CONF="$STATE_DIR/active.run.conf"
+  cp "$MODDIR/files/conf/active.conf" "$CONF" 2>/dev/null || return 0
+  DOMAINS=$(grep -E '^[[:space:]]*server[[:space:]]*=' "$CONF" | grep -oE '[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}' | sort -u)
+  for D in $DOMAINS; do
+    case "$D" in *[!0-9.]*) ;; *) continue ;; esac
+    IP=$(curl -s -m 5 "https://223.5.5.5/resolve?name=$D&type=A" 2>/dev/null | grep -oE '"data":"[0-9.]+' | head -1 | grep -oE '[0-9.]+$')
+    if [ -n "$IP" ]; then
+      sed -i "s|$D|$IP|g" "$CONF"
+      log "DNS 兜底：$D -> $IP"
+    else
+      log "DNS 兜底失败：$D 解析不到，保留域名"
+    fi
+  done
 }
 
 start_vnt() {
@@ -134,6 +190,7 @@ start_vnt() {
   fi
   # 若旧进程残留先清掉（必须在冲突检查之前，否则会误判自己的残留为他人占用）
   stop_vnt
+  resolve_servers
   # 启动前冲突检查：E 级冲突直接拒绝启动，W 级写入日志继续
   PC=$(sh "$MODDIR/files/bin/precheck.sh" 2>/dev/null)
   if echo "$PC" | grep -q '^\[冲突\]'; then
@@ -143,12 +200,14 @@ start_vnt() {
   fi
   echo "$PC" > "$STATE_DIR/conflicts"
   [ -n "$PC" ] && log "启动前检查：$(echo "$PC" | tr '\n' ' ')"
+  pick_free_port
   # 以独立会话后台启动 vnt2_web（v2.0）：--conf 加载 TOML 并自动拉起隧道，
   # --addr 指定原生面板监听地址，--token 复用模块令牌（前端一处登录）。
   if [ -n "$NATIVE_TOKEN" ]; then
-    setsid "$VNT_BIN" --addr "$NATIVE_ADDR" --conf "$ACTIVE_CONF" --token "$NATIVE_TOKEN" >>"$LOG" 2>&1 &
+  cd "$STATE_DIR" 2>/dev/null
+    setsid "$VNT_BIN" --addr "$NATIVE_ADDR" --conf "$STATE_DIR/active.run.conf" --token "$NATIVE_TOKEN" >>"$LOG" 2>&1 &
   else
-    setsid "$VNT_BIN" --addr "$NATIVE_ADDR" --conf "$ACTIVE_CONF" >>"$LOG" 2>&1 &
+    setsid "$VNT_BIN" --addr "$NATIVE_ADDR" --conf "$STATE_DIR/active.run.conf" >>"$LOG" 2>&1 &
   fi
   echo $! > "$STATE_DIR/vnt.pid"
   log "VNT2 启动 profile=$TARGET_PROFILE pid=$(cat "$STATE_DIR/vnt.pid") 面板=http://$NATIVE_ADDR"
@@ -224,6 +283,11 @@ apply_profile() {
   if [ "$CURRENT_VNT" != "on" ]; then
     NEED_SWITCH="yes"
   elif [ "$CURRENT_PROFILE" != "$TARGET_PROFILE" ]; then
+    NEED_SWITCH="yes"
+  elif ! vnt_alive; then
+    # selfheal-v1: state 写着 on 但进程/tun 已死 -> 重新拉起，
+    # 否则 monitor 永远以为隧道开着（假死不自愈的根因）
+    log "自愈：state=on/$TARGET_PROFILE 但 vnt2 进程或 tun 接口不在，重新启动"
     NEED_SWITCH="yes"
   fi
 

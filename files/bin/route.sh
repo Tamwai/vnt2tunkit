@@ -1,17 +1,18 @@
 #!/system/bin/sh
-# ============================================================
-# 路由注入：只添加 VNT2 内网网段路由，不动默认外网路由
-# 读取 active.route（由当前方案复制生成）
-# ============================================================
+# 路由注入：添加 VNT 内网网段路由（VNT_LAN 可逗号分隔多网段），不动默认路由
 MODDIR=$(cd "$(dirname "$0")/../.." && pwd)
 ACTIVE_ROUTE="$MODDIR/files/conf/active.route"
-
 [ -f "$ACTIVE_ROUTE" ] || exit 0
 . "$ACTIVE_ROUTE"
-
 [ -z "$TUN_DEV" ] && exit 0
 [ -z "$VNT_LAN" ] && exit 0
-
-# 清掉陈旧/重复的本网段路由后再添加
-ip route del "$VNT_LAN" dev "$TUN_DEV" 2>/dev/null
-ip route add "$VNT_LAN" dev "$TUN_DEV" 2>/dev/null
+OLDIFS=$IFS; IFS=,
+for LAN in $VNT_LAN; do
+  LAN=$(echo "$LAN" | xargs)
+  [ -z "$LAN" ] && continue
+  ip route del "$LAN" dev "$TUN_DEV" 2>/dev/null
+  ip route add "$LAN" dev "$TUN_DEV" 2>/dev/null
+  ip rule del priority 8990 to "$LAN" lookup main 2>/dev/null
+  ip rule add priority 8990 to "$LAN" lookup main 2>/dev/null
+done
+IFS=$OLDIFS

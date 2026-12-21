@@ -14,6 +14,7 @@ detect_network() {
 
   # 1. 取默认路由出口接口（最稳健，不依赖 dumpsys 权限）
   NET_IFACE=$(ip route show default 2>/dev/null | awk '/default/ {print $5; exit}')
+  [ -z "$NET_IFACE" ] && NET_IFACE=$(ip route get 223.5.5.5 2>/dev/null | sed -n "s/.* dev \([^ ]*\).*/\1/p" | head -1)
 
   if [ -z "$NET_IFACE" ]; then
     NET_STATE="offline"

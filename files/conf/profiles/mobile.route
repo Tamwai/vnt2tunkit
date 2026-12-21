@@ -1,2 +1,2 @@
 TUN_DEV=tun-vnt2
-VNT_LAN=10.14.0.0/24
+VNT_LAN=10.26.0.0/24

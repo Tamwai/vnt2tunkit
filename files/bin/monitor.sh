@@ -3,7 +3,7 @@
 # 网络自适应守护进程（常驻）
 # 周期检测网络状态 -> 防抖确认 -> 按策略启停 VNT2 / 切换方案
 # ============================================================
-MODDIR=$(cd "$(dirname "$0")/.." && pwd)
+MODDIR=$(cd "$(dirname "$0")/../.." && pwd)
 export MODDIR
 . "$MODDIR/files/bin/profile.sh"
 . "$MODDIR/files/bin/netdetect.sh"

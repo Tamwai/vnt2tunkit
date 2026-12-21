@@ -9,6 +9,12 @@
   --bg:#0d1117;--card:#161b22;--line:#26303d;--txt:#e6edf3;--dim:#8b98a5;
   --acc:#3b82f6;--ok:#22c55e;--warn:#f59e0b;--err:#ef4444;
 }
+html.light{--bg:#f4f6f8;--card:#ffffff;--line:#d8e0e8;--txt:#1c2733;--dim:#68778a}
+html.light button{background:#eef2f6;color:#1c2733}
+html.light button.pri{background:var(--acc);color:#fff}
+html.light .seg button.act,html.light .tabs button.act{background:var(--acc);color:#fff}
+html.light input,html.light select,html.light textarea{background:#fff}
+html.light #log{background:#f0f3f6;color:#42566b}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--txt);
   font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
@@ -64,22 +70,33 @@ label.f{display:block;margin:12px 0 5px;font-size:12px;color:var(--dim)}
 .mask{position:fixed;inset:0;background:rgba(5,8,12,.93);display:flex;align-items:center;
   justify-content:center;padding:24px;z-index:100}
 .mask.hide{display:none}
+.tabs{display:flex;gap:6px;margin:0 0 12px;position:sticky;top:0;background:var(--bg);padding:6px 0;z-index:50}
+.tabs button{flex:1;padding:9px 4px;font-size:13px}
+.tabs button.act{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.card.hide{display:none}
 .mask .box{background:var(--card);border:1px solid var(--line);border-radius:14px;
   padding:20px;width:100%;max-width:360px}
 </style>
 </head>
 <body>
 
-<h1>VNT2 TunKit</h1>
+<h1>VNT2 TunKit <button id="theme-btn" style="float:right;min-width:0;padding:5px 12px;font-size:13px" onclick="toggleTheme()">浅色</button></h1>
 <div class="sub">内核 TUN 模式 · 不占用系统 VPN</div>
+<div class="tabs">
+  <button data-t="status" class="act" onclick="tab('status')">状态</button>
+  <button data-t="config" onclick="tab('config')">策略</button>
+  <button data-t="profiles" onclick="tab('profiles')">方案</button>
+  <button data-t="adv" onclick="tab('adv')">高级</button>
+</div>
 
-<div class="card">
+<div class="card" data-tab="status">
   <h2>运行状态 <span id="ts">—</span></h2>
   <div class="row"><span class="k">网络</span><span class="v" id="s-net">—</span></div>
   <div class="row"><span class="k">接口 / SSID</span><span class="v" id="s-if">—</span></div>
   <div class="row"><span class="k">监控进程</span><span class="v" id="s-mon">—</span></div>
   <div class="row"><span class="k">VNT2 隧道</span><span class="v" id="s-vnt">—</span></div>
   <div class="row"><span class="k">当前方案 / 策略</span><span class="v" id="s-prof">—</span></div>
+  <div class="row"><span class="k">本机虚拟 IP</span><span class="v" id="s-ip">—</span></div>
   <div class="btns">
     <button class="pri" onclick="act('start')">启动</button>
     <button onclick="act('restart')">重启</button>
@@ -87,37 +104,98 @@ label.f{display:block;margin:12px 0 5px;font-size:12px;color:var(--dim)}
   </div>
 </div>
 
-<div class="card">
+<div class="card" data-tab="config">
   <h2>方案选择 <span>选中即锁定，不再走自动策略</span></h2>
   <div class="seg" id="profBtns"></div>
-  <div class="btns"><button onclick="act('auto')">恢复自动策略</button></div>
+  <div class="row"><span class="k">切换方式</span><span class="v" id="s-mode">—</span></div>
+  <div class="btns"><button id="auto-btn" onclick="act('auto')">恢复自动策略</button></div>
 
-  <label class="f">新建方案（只能用字母数字 _ -）</label>
-  <div style="display:flex;gap:8px">
-    <input id="new-name" placeholder="例如 home / corp">
-    <button style="flex:0 0 96px" class="pri" onclick="newProfile()">新建</button>
-  </div>
+</div>
 
-  <label class="f">编辑已有方案</label>
-  <div style="display:flex;gap:8px">
-    <select id="edit-sel"></select>
-    <button style="flex:0 0 96px" onclick="loadProfile()">载入</button>
-  </div>
+<div class="card" data-tab="profiles">
+  <h2>方案管理 <span>新增 / 修改 / 删除配置方案</span></h2>
+  <div id="profList"></div>
+  <div class="btns" id="newBtnRow"><button class="pri" onclick="newProfileUI()">＋ 新建方案</button><button onclick="importClient()">从客户端导入</button></div><div class="hint" id="import-hint"></div>
 
   <div id="editor" style="display:none;margin-top:10px">
-    <label class="f">隧道配置 <code id="edit-title"></code></label>
-    <textarea id="edit-conf" style="min-height:190px"></textarea>
-    <label class="f">路由（TUN_DEV / VNT_LAN）</label>
-    <textarea id="edit-route" style="min-height:60px"></textarea>
+    <div style="display:flex;gap:8px;align-items:center">
+      <button style="flex:0 0 72px" onclick="closeEditor()">← 返回</button>
+      <input id="edit-name" placeholder="方案名（字母数字 _ -）">
+    </div>
+    <div class="seg">
+      <button id="ed-mode-form" class="act" onclick="edMode('form')">按字段填</button>
+      <button id="ed-mode-raw" onclick="edMode('raw')">粘贴配置</button>
+    </div>
+    <div id="ed-form">
+      <label class="f">网络编号 network_code *</label>
+      <input id="f-network" placeholder="组网编号，同组设备填一样">
+      <label class="f">服务器 server *（每行一个）</label>
+      <textarea id="f-server" style="min-height:56px" placeholder="quic://服务器地址:29872"></textarea>
+      <label class="f">组网密码 password</label>
+      <input id="f-password" placeholder="没有可留空">
+      <label class="f">设备名 device_name</label>
+      <input id="f-devname" placeholder="例如 MyPhone">
+      <label class="f">虚拟 IP ip *（带掩码）</label>
+      <input id="f-ip" placeholder="10.26.0.2/24">
+      <label class="f">设备码 device_id（防 IP 冲突，可一键读取）</label>
+      <div style="display:flex;gap:8px">
+        <input id="f-devid" placeholder="UUID，留空自动生成">
+        <button style="flex:0 0 110px" onclick="fillDevId()">读取本地</button>
+      </div>
+      <div class="grid2">
+        <div><label class="f">MTU</label><input id="f-mtu" type="number" placeholder="1380"></div>
+        <div><label class="f">虚拟网段 VNT_LAN</label><input id="f-lan" placeholder="10.26.0.0/24"></div>
+      </div>
+      <label class="f">订阅链接 subscription（可选）</label>
+      <input id="f-sub" placeholder="vnt2://join/2/...">
+      <label class="f">直连节点 peer_address（每行一个，可选）</label>
+      <textarea id="f-peer" style="min-height:48px" placeholder="1.2.3.4:29873"></textarea>
+      <label class="f">强制中转 turn（每行一条：目标,中转IP，可选）</label>
+      <textarea id="f-turn" style="min-height:48px" placeholder="10.26.0.0/24,10.26.0.2"></textarea>
+      <label class="f">入栈网段 input（点对网，每行一条，可选）</label>
+      <textarea id="f-input" style="min-height:48px" placeholder="192.168.0.0/24,10.26.0.2"></textarea>
+      <label class="f">出栈网段 output（每行一个，可选）</label>
+      <textarea id="f-output" style="min-height:48px" placeholder="0.0.0.0/0"></textarea>
+      <label class="f">网段映射 subnet_mapping（每行一条，可选）</label>
+      <textarea id="f-submap" style="min-height:48px" placeholder="192.168.2.0/24,192.168.1.0/24"></textarea>
+      <label class="f">端口映射 port_mapping（每行一条，可选）</label>
+      <textarea id="f-portmap" style="min-height:48px" placeholder="tcp://0.0.0.0:81-10.26.0.2-10.26.0.2:80"></textarea>
+      <label class="f">网卡 DNS dns（每行一个，可选）</label>
+      <textarea id="f-dns" style="min-height:48px" placeholder="223.5.5.5"></textarea>
+      <div class="grid2">
+        <div><label class="f">证书校验 cert_mode</label><select id="f-cert"><option value="">默认 skip</option><option value="skip">skip 跳过</option><option value="standard">standard 系统证书</option></select></div>
+        <div><label class="f">控制端口 ctrl_port</label><input id="f-ctrl" type="number" placeholder="11233"></div>
+      </div>
+      <label class="f">UDP STUN（每行一个，可选）</label>
+      <textarea id="f-udpstun" style="min-height:40px" placeholder="stun.chat.bilibili.com"></textarea>
+      <label class="f">TCP STUN（每行一个，可选）</label>
+      <textarea id="f-tcpstun" style="min-height:40px" placeholder="stun.nextcloud.com:443"></textarea>
+      <div class="chk"><input type="checkbox" id="f-rtx"><span>QUIC 优化传输 rtx</span></div>
+      <div class="chk"><input type="checkbox" id="f-fec"><span>FEC 前向纠错 fec</span></div>
+      <div class="chk"><input type="checkbox" id="f-no_broadcast"><span>关闭广播组播 no_broadcast</span></div>
+      <div class="chk"><input type="checkbox" id="f-auto_sync"><span>自动同步出口子网 auto_sync_subnet</span></div>
+      <div class="chk"><input type="checkbox" id="f-no_nat"><span>关闭内置子网 NAT no_nat</span></div>
+      <div class="chk"><input type="checkbox" id="f-allow_ikev2"><span>允许 IKEv2 客户端 allow_ikev2</span></div>
+      <div class="chk"><input type="checkbox" id="f-allow_wg"><span>允许 WireGuard 客户端 allow_wireguard</span></div>
+      <div class="chk"><input type="checkbox" id="f-compress"><span>压缩 compress</span></div>
+      <div class="chk"><input type="checkbox" id="f-no_punch"><span>禁用打洞 no_punch（只走中继）</span></div>
+      <div class="chk"><input type="checkbox" id="f-allow_mapping"><span>允许端口映射 allow_mapping</span></div>
+    </div>
+    <div id="ed-raw" style="display:none">
+      <label class="f">隧道配置（可粘贴桌面版客户端复制的配置）</label>
+      <textarea id="edit-conf" style="min-height:190px"></textarea>
+      <label class="f">路由（TUN_DEV / VNT_LAN）</label>
+      <textarea id="edit-route" style="min-height:60px"></textarea>
+    </div>
     <div class="btns">
       <button class="pri" onclick="saveProfile()">保存方案</button>
       <button class="dan" onclick="delProfile()">删除方案</button>
     </div>
-    <div class="hint">保存后面板写回 profiles/&lt;名&gt;.conf；若该方案正在使用，请点「重启」让新配置生效。</div>
+    <div class="hint">tun_name 固定 tun-vnt2、device_mode 固定 tun，保存时自动修正；若该方案正在使用，请点「重启」让新配置生效。</div>
   </div>
 </div>
 
-<div class="card">
+<div class="card" data-tab="config">
   <h2>网络条件触发 <span>按当前网络自动切换方案</span></h2>
   <div class="grid2">
     <div><label class="f">轮询间隔（秒）</label><input id="p-poll" type="number" min="1" max="120"></div>
@@ -130,9 +208,9 @@ label.f{display:block;margin:12px 0 5px;font-size:12px;color:var(--dim)}
   <div class="btns"><button class="pri" onclick="savePolicy()">保存网络条件</button></div>
 </div>
 
-<div class="card">
+<div class="card" data-tab="adv">
   <h2>分流规则 <span>按应用 / 目的地址</span></h2>
-  <div class="chk"><input type="checkbox" id="sp-en" onchange="renderApps()"><span>启用分流（关闭时命中规则不生效）</span></div>
+  <div class="chk"><input type="checkbox" id="sp-en" onchange="this.dataset.dirty=1;renderApps()"><span>启用分流（关闭时命中规则不生效）</span></div>
   <label class="f">模式</label>
   <div class="seg">
     <button id="m-lan" onclick="setMode('lan')">仅内网可达</button>
@@ -160,7 +238,7 @@ label.f{display:block;margin:12px 0 5px;font-size:12px;color:var(--dim)}
   <div class="hint">原理：独立路由表 + ip rule。按应用依赖内核 uidrange 支持（一般 4.x 内核以上）。「全隧道」若服务端未开转发会断网，建议先用「仅内网可达」验证。</div>
 </div>
 
-<div class="card">
+<div class="card" data-tab="adv">
   <h2>冲突检测 <span>启动前自动检查，E 级会直接拒绝启动</span></h2>
   <div id="cf-list"><div class="hint">检测中…</div></div>
   <div class="btns"><button onclick="loadConflicts()">重新检测</button></div>
@@ -169,18 +247,53 @@ label.f{display:block;margin:12px 0 5px;font-size:12px;color:var(--dim)}
   </div>
 </div>
 
-<div class="card">
-  <h2>VNT 原生管理面板 <span>由 vnt2 自身提供</span></h2>
+<div class="card" data-tab="status">
+  <h2>原生面板 <span>高级 · 一般不用</span></h2>
   <div class="row"><span class="k">地址</span><span class="v" id="s-web">—</span></div>
-  <div class="btns"><button class="pri" onclick="openVntWeb()">打开 VNT 管理界面</button></div>
-  <div class="hint">该面板由 vnt2_web 提供，随隧道进程一起启停；隧道未运行时打不开。地址在 web.conf 的 native_addr 设置，令牌与本页面共用。</div>
+  <div class="btns"><button class="pri" onclick="openVntWeb()">打开原生面板</button></div>
+  <div class="hint">该面板由 vnt2_web 提供，<b>只用于查看连接状态，在里面添加/修改配置无效</b>，配置请在本面板「方案」页改。随隧道进程一起启停；隧道未运行时打不开。令牌与本页面共用。</div>
 </div>
 
-<div class="card">
+<div class="card" data-tab="adv">
+  <h2>面板令牌 <span>外部浏览器登录用</span></h2>
+  <div class="row"><span class="k">令牌</span><span class="v" id="tok-show" style="word-break:break-all">—</span></div>
+  <div class="btns"><button onclick="copyToken()">复制令牌</button></div>
+  <div class="hint">在外部浏览器打开本面板或 VNT 原生面板时，把令牌填进去即可，填一次浏览器会记住。</div>
+</div>
+
+<div class="card" data-tab="config">
+  <h2>设备码 <span>防 IP 冲突</span></h2>
+  <div class="hint">固定 IP 在服务器上绑定设备码。模块与 VNT 客户端共用同一 IP 时，必须填客户端的设备码，否则报 IP 重复。本机装过客户端可一键读取；没有就手动录入。</div>
+  <input id="dev-in" placeholder="设备码 UUID" autocomplete="off" style="width:100%;box-sizing:border-box">
+  <div class="btns">
+    <button onclick="detectDevice()">一键读取本地设备码</button>
+    <button class="pri" onclick="saveDevice()">保存设备码</button>
+  </div>
+  <div class="hint" id="dev-hint"></div>
+</div>
+
+<div class="card" data-tab="status">
+  <h2>在线设备 <span id="peers-ts">—</span></h2>
+  <div id="peers-list"><div class="hint">加载中…</div></div>
+  <div class="btns"><button onclick="loadPeers()">刷新</button></div>
+  <div class="hint">配置请在「配置」页修改；这里只看对端节点状态。</div>
+</div>
+
+<div class="card" data-tab="status">
   <h2>运行日志 <span id="logs-ts">—</span></h2>
   <div id="log">加载中…</div>
   <div class="btns"><button onclick="loadLogs()">刷新日志</button></div>
 </div>
+
+<div class="card" data-tab="status">
+  <h2>关于</h2>
+  <div class="row"><span class="k">模块</span><span class="v">VNT2 TunKit</span></div>
+  <div class="row"><span class="k">模块版本</span><span class="v" id="about-ver">—</span></div>
+  <div class="row"><span class="k">VNT2 内核</span><span class="v" id="about-vnt">—</span></div>
+  <div class="row"><span class="k">运行模式</span><span class="v">内核 TUN · 不占用系统 VPN</span></div>
+  <div class="hint">Magisk / KernelSU / SukiSU 模块，arm64。配置与令牌保存在模块目录，升级覆盖安装会保留。</div>
+</div>
+
 
 <div class="toast" id="toast"></div>
 
@@ -197,7 +310,23 @@ label.f{display:block;margin:12px 0 5px;font-size:12px;color:var(--dim)}
 
 <script>
 var API = 'cgi-bin/api.sh';
-var TOKEN = localStorage.getItem('vnt_token') || '';
+function sysTheme(){ return (window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark'; }
+function applyTheme(t){
+  var eff = t==='auto' ? sysTheme() : t;
+  document.documentElement.classList.toggle('light', eff==='light');
+  document.getElementById('theme-btn').textContent = t==='auto' ? '自动' : (t==='light' ? '浅色' : '深色');
+}
+function toggleTheme(){
+  var cur = localStorage.getItem('vnt_theme')||'auto';
+  var next = cur==='auto' ? 'light' : (cur==='light' ? 'dark' : 'auto');
+  localStorage.setItem('vnt_theme',next); applyTheme(next);
+}
+if(window.matchMedia) matchMedia('(prefers-color-scheme: light)').addEventListener('change',function(){
+  if((localStorage.getItem('vnt_theme')||'auto')==='auto') applyTheme('auto');
+});
+applyTheme(localStorage.getItem('vnt_theme')||'auto');
+var TOKEN = new URLSearchParams(location.search).get('token') || localStorage.getItem('vnt_token') || '';
+if(TOKEN) localStorage.setItem('vnt_token', TOKEN);
 var S = { profiles:[], apps:[], sel:{}, policy:null, split:null, mode:'lan' };
 
 function qs(o){
@@ -253,10 +382,17 @@ function refresh(){
       : '<span class="pill off">STOPPED</span>';
     document.getElementById('s-prof').textContent =
       (r.profile || '-') + ' / ' + (r.override==='auto' ? '自动' : '锁定');
+    document.getElementById('s-ip').textContent = r.tun_ip || '—';
+    var sm=document.getElementById('s-mode');
+    if(sm) sm.innerHTML = r.override==='auto'
+      ? '<span class="pill on">自动（按网络切换）</span>'
+      : '<span class="pill warn">已锁定 '+esc(r.override)+'</span>';
+    var ab=document.getElementById('auto-btn');
+    if(ab){ ab.disabled = (r.override==='auto'); ab.textContent = r.override==='auto' ? '已是自动策略' : '恢复自动策略'; }
     document.getElementById('s-web').textContent = r.vntweb ? ('http://'+r.vntweb) : '未配置';
     S.mode = (r.split && r.split.mode) || 'lan';
     var k=document.getElementById('sp-en');
-    if(r.split) k.checked = r.split.enable;
+    if(r.split && !k.dataset.dirty) k.checked = r.split.enable;
     paintMode();
   });
 }
@@ -270,42 +406,170 @@ function loadProfiles(){
       h += '<button data-p="'+esc(n)+'" onclick="pickProfile(\''+esc(n)+'\')">'+esc(n)+'</button>';
     });
     document.getElementById('profBtns').innerHTML = h || '<div class="hint">profiles 目录下无方案</div>';
-    document.getElementById('edit-sel').innerHTML = S.profiles.map(function(n){
-      return '<option value="'+esc(n)+'">'+esc(n)+'</option>';
-    }).join('');
+    document.getElementById('profList').innerHTML = S.profiles.map(function(n){
+      var cur = (S.status && S.status.profile===n) ? ' <span class="badge on">使用中</span>' : '';
+      return '<div style="padding:10px 0;border-bottom:1px solid var(--line)">'
+        + '<div style="font-weight:600;margin-bottom:8px">'+esc(n)+cur+'</div>'
+        + '<div style="display:flex;gap:6px"><button onclick="loadProfile(\''+esc(n)+'\')">编辑</button>'
+        + '<button onclick="copyProfile(\''+esc(n)+'\')">复制</button>'
+        + '<button class="dan" onclick="delProfileName(\''+esc(n)+'\')">删除</button></div></div>';
+    }).join('') || '<div class="hint">暂无方案，点下面新建</div>';
     renderNetBlocks();
   });
 }
 
 /* ---------- 方案编辑 ---------- */
 var EDIT_NAME = '';
-function newProfile(){
-  var v = document.getElementById('new-name').value.trim();
-  if(!/^[A-Za-z0-9_-]+$/.test(v)){ toast('方案名只能用字母数字 _ -'); return; }
-  api('profile_new',{name:v}).then(function(r){
-    if(!r.ok){ if(r.err==='auth') return needAuth(); toast(r.err); return; }
-    toast(r.msg); document.getElementById('new-name').value='';
-    loadProfiles();
-    setTimeout(function(){
-      document.getElementById('edit-sel').value = v;
-      loadProfile();
-    }, 500);
+function importClient(){
+  api('client_list').then(function(r){
+    if(!r.ok){ toast(r.msg||'读取失败'); return; }
+    if(!r.names.length){ toast('客户端里没有配置'); return; }
+    var h=document.getElementById('import-hint'); h.innerHTML='';
+    r.names.forEach(function(n,ix){
+      var b=document.createElement('button'); b.textContent='导入「'+n+'」'; b.style.margin='4px 4px 0 0';
+      b.onclick=function(){ api('client_import',{idx:ix+1,name:n}).then(function(r2){ toast(r2.msg||r2.err||'完成'); loadProfiles(); }); };
+      h.appendChild(b);
+    });
   });
 }
-function loadProfile(){
-  var n = document.getElementById('edit-sel').value;
+function newProfileUI(){
+  EDIT_NAME='';
+  document.getElementById('profList').style.display='none'; document.getElementById('newBtnRow').style.display='none';
+  document.getElementById('editor').style.display='block';
+  document.getElementById('edit-name').value='';
+  document.getElementById('edit-conf').value='';
+  document.getElementById('edit-route').value='TUN_DEV=tun-vnt2\nVNT_LAN=10.26.0.0/24';
+  ED='raw'; edMode('form');
+}
+function closeEditor(){
+  document.getElementById('editor').style.display='none';
+  document.getElementById('profList').style.display=''; document.getElementById('newBtnRow').style.display='';
+  EDIT_NAME='';
+  loadProfiles();
+}
+function copyProfile(n){
+  api('profile_get',{name:n}).then(function(r){
+    if(!r.ok){ toast(r.err); return; }
+    EDIT_NAME='';
+    document.getElementById('profList').style.display='none'; document.getElementById('newBtnRow').style.display='none';
+    document.getElementById('editor').style.display='block';
+    document.getElementById('edit-name').value=n+'-copy';
+    document.getElementById('edit-conf').value=r.conf||'';
+    document.getElementById('edit-route').value=r.route||'';
+    ED='raw'; edMode('form');
+    toast('已复制为 '+n+'-copy，改名保存即可');
+  });
+}
+function delProfileName(n){
+  if(!confirm('确定删除方案 '+n+' ？')) return;
+  api('profile_del',{name:n}).then(function(r){
+    if(!r.ok){ if(r.err==='auth') return needAuth(); toast(r.err); return; }
+    toast(r.msg); loadProfiles(); refresh();
+  });
+}
+var ED='form';
+function edMode(m){
+  if(m==='raw' && ED==='form') buildRaw();
+  if(m==='form' && ED==='raw') parseRaw();
+  ED=m;
+  document.getElementById('ed-form').style.display = m==='form'?'':'none';
+  document.getElementById('ed-raw').style.display = m==='raw'?'':'none';
+  document.getElementById('ed-mode-form').classList.toggle('act',m==='form');
+  document.getElementById('ed-mode-raw').classList.toggle('act',m==='raw');
+}
+function tomlVal(txt,key){
+  var m=txt.match(new RegExp('^\\s*'+key+'\\s*=\\s*(.+)$','m'));
+  return m?m[1].trim():'';
+}
+function unq(v){ return v.replace(/^"|"$/g,''); }
+function parseRaw(){
+  var t=document.getElementById('edit-conf').value;
+  document.getElementById('f-network').value=unq(tomlVal(t,'network_code'));
+  var sv=tomlVal(t,'server');
+  document.getElementById('f-server').value=(sv.match(/"([^"]+)"/g)||[]).map(unq).join('\n');
+  document.getElementById('f-password').value=unq(tomlVal(t,'password'));
+  document.getElementById('f-devname').value=unq(tomlVal(t,'device_name'));
+  document.getElementById('f-ip').value=unq(tomlVal(t,'ip'));
+  document.getElementById('f-devid').value=unq(tomlVal(t,'device_id'));
+  document.getElementById('f-mtu').value=tomlVal(t,'mtu');
+  document.getElementById('f-compress').checked=tomlVal(t,'compress')==='true';
+  document.getElementById('f-no_punch').checked=tomlVal(t,'no_punch')==='true';
+  document.getElementById('f-allow_mapping').checked=tomlVal(t,'allow_mapping')==='true';
+  var arr=function(k){var v=tomlVal(t,k);return (v.match(/"([^"]+)"/g)||[]).map(unq).join('\n');};
+  document.getElementById('f-sub').value=unq(tomlVal(t,'subscription'));
+  document.getElementById('f-peer').value=arr('peer_address');
+  document.getElementById('f-turn').value=arr('turn');
+  document.getElementById('f-input').value=arr('input');
+  document.getElementById('f-output').value=arr('output');
+  document.getElementById('f-submap').value=arr('subnet_mapping');
+  document.getElementById('f-portmap').value=arr('port_mapping');
+  document.getElementById('f-dns').value=arr('dns');
+  document.getElementById('f-cert').value=unq(tomlVal(t,'cert_mode'));
+  document.getElementById('f-ctrl').value=tomlVal(t,'ctrl_port');
+  document.getElementById('f-udpstun').value=arr('udp_stun');
+  document.getElementById('f-tcpstun').value=arr('tcp_stun');
+  ['rtx','fec','no_broadcast','no_nat','allow_ikev2'].forEach(function(k){document.getElementById('f-'+k).checked=tomlVal(t,k)==='true';});
+  document.getElementById('f-auto_sync').checked=tomlVal(t,'auto_sync_subnet')==='true';
+  document.getElementById('f-allow_wg').checked=tomlVal(t,'allow_wireguard')==='true';
+  var r=document.getElementById('edit-route').value;
+  var lm=r.match(/VNT_LAN=(\S+)/);
+  document.getElementById('f-lan').value=lm?lm[1]:'';
+}
+function buildRaw(){
+  var g=function(id){return document.getElementById(id).value.trim();};
+  var lines=[];
+  lines.push('network_code = "'+g('f-network')+'"');
+  var sv=g('f-server').split('\n').map(function(x){return x.trim();}).filter(Boolean);
+  lines.push('server = ['+sv.map(function(x){return '"'+x+'"';}).join(', ')+']');
+  if(g('f-password')) lines.push('password = "'+g('f-password')+'"');
+  lines.push('device_name = "'+(g('f-devname')||'Android-Root')+'"');
+  lines.push('tun_name = "tun-vnt2"');
+  lines.push('device_mode = "tun"');
+  if(g('f-ip')) lines.push('ip = "'+g('f-ip')+'"');
+  if(g('f-devid')) lines.push('device_id = "'+g('f-devid')+'"');
+  if(g('f-mtu')) lines.push('mtu = '+g('f-mtu'));
+  lines.push('compress = '+document.getElementById('f-compress').checked);
+  lines.push('no_punch = '+document.getElementById('f-no_punch').checked);
+  lines.push('allow_mapping = '+document.getElementById('f-allow_mapping').checked);
+  var arrOut=function(id,key){var v=g(id).split('\n').map(function(x){return x.trim();}).filter(Boolean); if(v.length) lines.push(key+' = ['+v.map(function(x){return '"'+x+'"';}).join(', ')+']');};
+  if(g('f-sub')) lines.push('subscription = "'+g('f-sub')+'"');
+  arrOut('f-peer','peer_address'); arrOut('f-turn','turn'); arrOut('f-input','input');
+  arrOut('f-output','output'); arrOut('f-submap','subnet_mapping'); arrOut('f-portmap','port_mapping');
+  arrOut('f-dns','dns'); arrOut('f-udpstun','udp_stun'); arrOut('f-tcpstun','tcp_stun');
+  if(g('f-cert')) lines.push('cert_mode = "'+g('f-cert')+'"');
+  if(g('f-ctrl')) lines.push('ctrl_port = '+g('f-ctrl'));
+  ['rtx','fec','no_broadcast','no_nat','allow_ikev2'].forEach(function(k){if(document.getElementById('f-'+k).checked) lines.push(k+' = true');});
+  if(document.getElementById('f-auto_sync').checked) lines.push('auto_sync_subnet = true');
+  if(document.getElementById('f-allow_wg').checked) lines.push('allow_wireguard = true');
+  document.getElementById('edit-conf').value=lines.join('\n');
+  var lan=g('f-lan');
+  if(!lan && g('f-ip')) lan=g('f-ip').replace(/\.\d+\//,'.0/');
+  document.getElementById('edit-route').value='TUN_DEV=tun-vnt2\nVNT_LAN='+(lan||'10.26.0.0/24');
+}
+function fillDevId(){
+  api('device_get').then(function(r){
+    if(r.ok && r.local){ document.getElementById('f-devid').value=r.local; toast('已读取本地设备码'); }
+    else toast('本机没有客户端设备码');
+  });
+}
+function loadProfile(n){
   if(!n){ toast('没有可选方案'); return; }
   api('profile_get',{name:n}).then(function(r){
     if(!r.ok){ if(r.err==='auth') return needAuth(); toast(r.err); return; }
     EDIT_NAME = n;
+    document.getElementById('profList').style.display='none'; document.getElementById('newBtnRow').style.display='none';
     document.getElementById('editor').style.display = 'block';
-    document.getElementById('edit-title').textContent = n;
+    document.getElementById('edit-name').value = n;
     document.getElementById('edit-conf').value = r.conf || '';
     document.getElementById('edit-route').value = r.route || '';
+    ED='raw'; edMode('form');
   });
 }
 function saveProfile(){
-  if(!EDIT_NAME){ toast('请先载入方案'); return; }
+  var nm = document.getElementById('edit-name').value.trim();
+  if(!/^[A-Za-z0-9_-]+$/.test(nm)){ toast('方案名只能用字母数字 _ -'); return; }
+  EDIT_NAME = nm;
+  if(ED==='form') buildRaw();
   var conf = document.getElementById('edit-conf').value;
   var route = document.getElementById('edit-route').value;
   if(!conf.trim()){ toast('配置不能为空'); return; }
@@ -399,7 +663,8 @@ function renderApps(){
   if(!S.apps.length){ box.innerHTML='<div class="hint">读取不到应用列表（需 root 权限执行 pm）</div>'; return; }
   var kw=(document.getElementById('sp-search').value||'').toLowerCase();
   var h='';
-  S.apps.forEach(function(a){
+  var list=S.apps.slice().sort(function(x,y){ return (S.sel[y.uid]?1:0)-(S.sel[x.uid]?1:0); });
+  list.forEach(function(a){
     if(kw && a.pkg.toLowerCase().indexOf(kw)<0 && a.uid.indexOf(kw)<0) return;
     var on = S.sel[a.uid] ? 'checked':'';
     h += '<div class="chk"><input type="checkbox" data-uid="'+esc(a.uid)+'" '+on+' onchange="toggleApp(this)">'
@@ -449,7 +714,7 @@ function saveSplit(){
     rule_base: document.getElementById('sp-rulebase').value.trim()
   }).then(function(r){
     if(!r.ok){ if(r.err==='auth') return needAuth(); toast(r.err); return; }
-    toast('分流已应用'); refresh(); loadConflicts();
+    document.getElementById('sp-en').dataset.dirty=''; toast('分流已应用'); refresh(); loadConflicts();
   });
 }
 
@@ -484,11 +749,72 @@ function loadConflicts(){
   });
 }
 
-function reloadAll(){
-  refresh(); loadProfiles(); loadPolicy(); loadSplit(); loadLogs(); loadConflicts();
+function copyToken(){
+  if(navigator.clipboard) navigator.clipboard.writeText(TOKEN);
+  toast('令牌已复制');
+}
+function loadDevice(){
+  document.getElementById('tok-show').textContent = TOKEN || '—';
+  api('device_get').then(function(r){
+    if(!r.ok) return;
+    var inp = document.getElementById('dev-in');
+    if(r.current) inp.value = r.current;
+    document.getElementById('dev-hint').textContent =
+      (r.current ? '当前已填设备码。' : '当前未填设备码。')
+      + (r.local ? (r.local === r.current ? '与本机客户端一致。' : '本机客户端有设备码，可一键读取填入。') : '本机未检测到客户端设备码，可手动录入。');
+  });
+}
+function detectDevice(){
+  api('device_get').then(function(r){
+    if(!r.ok || !r.local){ toast('本机没有客户端设备码，请手动录入'); return; }
+    document.getElementById('dev-in').value = r.local;
+    toast('已读取，点保存生效');
+  });
+}
+function saveDevice(){
+  var v = document.getElementById('dev-in').value.trim();
+  if(!v){ toast('请输入设备码'); return; }
+  api('device_set', {device_id: v}).then(function(r){
+    toast(r.ok ? r.msg : (r.err || '保存失败'));
+    if(r.ok) loadDevice();
+  });
 }
 
-reloadAll();
+function tab(t){
+  document.querySelectorAll('.tabs button').forEach(function(b){ b.classList.toggle('act', b.dataset.t===t); });
+  document.querySelectorAll('.card[data-tab]').forEach(function(c){ c.classList.toggle('hide', c.dataset.tab!==t); });
+  if(t==='peers') loadPeers();
+}
+function fmtBytes(n){ if(n==null) return '—'; if(n<1024) return n+'B'; if(n<1048576) return (n/1024).toFixed(1)+'KB'; return (n/1048576).toFixed(1)+'MB'; }
+function loadPeers(){
+  api('peers').then(function(r){
+    var box=document.getElementById('peers-list');
+    document.getElementById('peers-ts').textContent=new Date().toLocaleTimeString();
+    if(!r || r.code!==0 || !r.data){ box.innerHTML='<div class="hint">隧道未运行或原生面板不可达</div>'; return; }
+    if(!r.data.length){ box.innerHTML='<div class="hint">暂无对端设备</div>'; return; }
+    box.innerHTML=r.data.map(function(d){
+      var st=d.online?'<span class="pill on">在线</span>':'<span class="pill off">离线</span>';
+      var rt=d.route?('延迟 '+d.route.rtt+'ms'):'中继/无直连';
+      var tr=d.traffic?('↑'+fmtBytes(d.traffic.tx_bytes)+' ↓'+fmtBytes(d.traffic.rx_bytes)):'';
+      return '<div class="row"><span class="k">'+esc(d.name||'')+'<br><span style="font-size:11px">'+esc(d.ip||'')+'</span></span>'
+        +'<span class="v">'+st+' '+esc(rt)+(tr?'<br><span style="font-size:11px;color:var(--dim)">'+esc(tr)+'</span>':'')+'</span></div>';
+    }).join('');
+  });
+}
+function reloadAll(){
+  refresh(); loadProfiles(); loadPolicy();
+  api('firstrun').then(function(r){ if(r.ok && r.placeholder && !localStorage.getItem('vnt_first_dismiss')){
+    var b=document.createElement('div'); b.className='card';
+    b.innerHTML='<h2>首次使用</h2><div class="hint">方案还是模板占位符。点下面去方案页，填 network_code、server、password 和虚拟 IP；也可以切到「粘贴配置」把桌面版/客户端复制的配置整段粘进来。保存后重启隧道即可使用。</div><div class="btns"><button class="pri" onclick="tab(\'profiles\')">去填配置</button></div>';
+    var main=document.querySelector('.card'); main.parentNode.insertBefore(b, main);
+  }});
+  api('about').then(function(r){ if(r.ok){
+    document.getElementById('about-ver').textContent = r.module_version + ' (' + r.version_code + ')';
+    document.getElementById('about-vnt').textContent = r.vnt_version || '—';
+  }}); loadSplit(); loadLogs(); loadConflicts(); loadDevice();
+}
+
+reloadAll(); tab('status');
 setInterval(function(){
   if(!document.getElementById('auth').classList.contains('hide')) return;
   refresh(); loadLogs();

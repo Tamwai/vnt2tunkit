@@ -6,7 +6,7 @@
 #   ctl.sh profile <方案名>   手动锁定方案（覆盖自动策略）
 #   ctl.sh auto              恢复自动策略
 # ============================================================
-MODDIR=$(cd "$(dirname "$0")/.." && pwd)
+MODDIR=$(cd "$(dirname "$0")/../.." && pwd)
 export MODDIR
 . "$MODDIR/files/bin/profile.sh"
 . "$MODDIR/files/bin/netdetect.sh"
