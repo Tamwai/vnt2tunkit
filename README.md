@@ -292,3 +292,9 @@ tail -30 $MOD/files/log/monitor.log
 - 分流规则会在 VNT2 停止时自动清理，避免残留 `ip rule` 造成全局断网。
 - `busybox httpd` 的 CGI 以 root 运行，仅限本机回环访问；手机上任何 App 仍可通过 127.0.0.1 访问面板，token 是唯一防线，务必不要泄露。
 - VNT2 原生面板会随隧道进程停止而消失；隧道未运行时模块面板里的跳转按钮会提示失败。
+
+## 十七、许可证
+
+本项目（模块脚本、Web 面板与文档）采用 Apache License 2.0，版权归 Tamwai 所有，详见 [LICENSE](LICENSE)。
+
+模块打包的 `files/vnt2`、`files/vnt2_cli`、`files/vnt2_ctrl` 二进制来自上游 [vnt-dev/vnt](https://github.com/vnt-dev/vnt) 项目，未作修改，同为 Apache License 2.0，版权与声明见 [NOTICE](NOTICE)。

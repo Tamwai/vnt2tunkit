@@ -4,7 +4,7 @@ import pathlib, re, sys, zipfile
 root = pathlib.Path(__file__).resolve().parent
 ver = re.search(r'^version=(.+)$', (root/'module.prop').read_text(encoding='utf-8'), re.M).group(1).strip()
 out = root / f'vnt2tunkit-v{ver}.zip'
-include_roots = ['module.prop','service.sh','uninstall.sh','README.md','CHANGELOG.md','META-INF','webroot','files']
+include_roots = ['module.prop','service.sh','uninstall.sh','README.md','CHANGELOG.md','LICENSE','NOTICE','META-INF','webroot','files']
 exclude_parts = {'.git','state','log','__pycache__'}
 exclude_names = {'web_token','active.conf','active.route'}
 text_ext = {'.sh','.conf','.route','.html','.md','.prop','.txt','.json','.yml'}
@@ -21,7 +21,7 @@ for r in include_roots:
         files.append((f, rel.as_posix()))
 bad=[]
 for f,rel in files:
-    if f.suffix in text_ext or f.name in ('module.prop','updater-script'):
+    if f.suffix in text_ext or f.name in ('module.prop','updater-script','LICENSE','NOTICE'):
         data=f.read_bytes()
         if data.startswith(b'\xef\xbb\xbf'): bad.append(rel+': BOM')
         if b'\r\n' in data: bad.append(rel+': CRLF')
