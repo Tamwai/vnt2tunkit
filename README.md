@@ -94,7 +94,7 @@ vnt2tunkit/
 1. 在 Magisk / KernelSU / SukiSU 里刷入 zip，重启。
 2. 打开模块面板（KernelSU / SukiSU 可点模块 WebUI 入口，自动带令牌；Magisk 见下方说明；或浏览器打开 `http://127.0.0.1:8900` 填令牌）。
 
-> **Magisk 用户注意**：Magisk 官方管理器没有 WebUI 功能，模块卡片上不会有面板入口，需要另外装一个 WebUI 宿主 App 才能点开，如 [WebUI X](https://github.com/MMRLApp/WebUI-X-Portable/releases)（包名 `com.dergoogler.mmrl.wx`）或 KSUWebUI，装好后在里面打开本模块即可，令牌自动带上。面板界面由宿主直接渲染本地文件、接口走 root 桥执行，不跳转 http 页面，不会触发宿主 WebView 的明文拦截（`ERR_CLEARTEXT_NOT_PERMITTED`）。不用宿主也可以直接用手机浏览器打开 `http://127.0.0.1:8900` 并填入令牌（令牌在模块目录 `files/conf/web_token`）。
+> **Magisk 用户注意**：Magisk 官方管理器没有 WebUI 功能，模块卡片上不会有面板入口，需要另外装一个 WebUI 宿主 App 才能点开，如 [WebUI X](https://github.com/MMRLApp/WebUI-X-Portable/releases)（包名 `com.dergoogler.mmrl.wx`）或 KSUWebUI，装好后在里面打开本模块即可，令牌自动带上。不用宿主也可以直接用手机浏览器打开 `http://127.0.0.1:8900` 并填入令牌（令牌在模块目录 `files/conf/web_token`）。
 3. 首次使用引导会提示去方案页填配置：`network_code`、`server`、`password`、虚拟 IP；也可以切「粘贴配置」整段粘贴桌面版/客户端复制的配置，或「从客户端导入」读取本机 VNT 客户端已有配置。
 4. 保存后重启隧道，状态页确认运行正常。
 
