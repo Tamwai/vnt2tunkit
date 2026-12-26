@@ -4,7 +4,6 @@
 
 - WebUI 改为内嵌面板：界面由宿主直接渲染本地文件，接口走 ksu root 桥执行，不再跳转 http://127.0.0.1:8900，修复部分 WebUI 宿主（如旧 KSUWebUI）明文拦截 ERR_CLEARTEXT_NOT_PERMITTED 导致面板打不开；Magisk + WebUI X / KSUWebUI、KernelSU、SukiSU 均可打开
 - 面板启动/停止合并为一个状态按钮：运行时显示「停止隧道」，停止时显示「启动隧道」；重启按钮在隧道未运行时禁用
-- module.prop 作者改为 Tamwai
 - README 补充 Magisk 需另装 WebUI 宿主的说明
 
 ## v0.2.0（2026-12-21）
