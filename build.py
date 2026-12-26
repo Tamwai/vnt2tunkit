@@ -3,6 +3,15 @@
 import pathlib, re, sys, zipfile
 root = pathlib.Path(__file__).resolve().parent
 ver = re.search(r'^version=(.+)$', (root/'module.prop').read_text(encoding='utf-8'), re.M).group(1).strip()
+# webroot/index.html 由面板单文件 + ksu 桥 shim 生成，避免两份面板漂移：
+# 宿主直接渲染本地文件、API 走 root 桥执行 api.sh，不跳转 http 面板，
+# 部分宿主 WebView 会拦截明文页面（ERR_CLEARTEXT_NOT_PERMITTED）。
+panel = (root/'files/web/index.html').read_text(encoding='utf-8')
+shim = (root/'webroot/shim.html').read_text(encoding='utf-8')
+marker = '<script>\nvar API'
+assert marker in panel, 'panel script marker missing'
+(root/'webroot/index.html').write_text(panel.replace(marker, shim + marker, 1), encoding='utf-8', newline='\n')
+print('webroot/index.html generated from files/web/index.html + webroot/shim.html')
 out = root / f'vnt2tunkit-v{ver}.zip'
 include_roots = ['module.prop','service.sh','uninstall.sh','README.md','CHANGELOG.md','LICENSE','NOTICE','META-INF','webroot','files']
 exclude_parts = {'.git','state','log','__pycache__'}

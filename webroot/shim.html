@@ -1,0 +1,47 @@
+<script>
+/* WebUI 宿主内嵌模式：面板文件直接由宿主渲染，API 请求改走 ksu root 桥
+   在本机执行 cgi-bin/api.sh，不再跳转 http://127.0.0.1:8900，
+   避免部分宿主 WebView 拦截明文页面（ERR_CLEARTEXT_NOT_PERMITTED）。
+   无 ksu 桥时（如普通浏览器打开本文件）不拦截，走原 fetch。 */
+(function(){
+  if(!(window.ksu && typeof ksu.exec === 'function')) return;
+  var MOD = '/data/adb/modules/vnt2tunkit';
+  var seq = 0, tokPromise = null;
+  function exec(cmd){
+    return new Promise(function(resolve){
+      var cb = '__vntCb' + (++seq);
+      window[cb] = function(code, out, err){ delete window[cb]; resolve({code:code, out:out||'', err:err||''}); };
+      try { ksu.exec(cmd, '{}', cb); }
+      catch(e){ delete window[cb]; resolve({code:-1, out:'', err:String(e)}); }
+    });
+  }
+  function getToken(){
+    if(!tokPromise) tokPromise = exec('cat ' + MOD + '/files/conf/web_token')
+      .then(function(r){ return (r.out||'').trim(); });
+    return tokPromise;
+  }
+  function b64(s){ return btoa(unescape(encodeURIComponent(s))); }
+  var realFetch = window.fetch.bind(window);
+  window.fetch = function(url, opts){
+    opts = opts || {};
+    var u = String(url);
+    if(u.indexOf('cgi-bin/api.sh') === -1) return realFetch(url, opts);
+    var q = u.indexOf('?') >= 0 ? u.slice(u.indexOf('?') + 1) : '';
+    var body = opts.body ? String(opts.body) : '';
+    var method = (opts.method || 'GET').toUpperCase();
+    return getToken().then(function(tok){
+      if(tok && q.indexOf('token=') === -1 && body.indexOf('token=') === -1)
+        q += (q ? '&' : '') + 'token=' + encodeURIComponent(tok);
+      var cmd = 'printf %s ' + b64(body) + ' | base64 -d | '
+        + 'REQUEST_METHOD=' + method + ' QUERY_STRING=$(printf %s ' + b64(q) + ' | base64 -d) '
+        + 'sh ' + MOD + '/files/web/cgi-bin/api.sh';
+      return exec(cmd);
+    }).then(function(r){
+      var out = r.out || '';
+      var i = out.indexOf('\r\n\r\n');
+      var json = i >= 0 ? out.slice(i + 4) : out;
+      return new Response(json, {status:200, headers:{'Content-Type':'application/json; charset=utf-8'}});
+    });
+  };
+})();
+</script>
