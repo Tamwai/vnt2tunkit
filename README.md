@@ -92,7 +92,11 @@ vnt2tunkit/
 
 **安装**
 1. 在 Magisk / KernelSU / SukiSU 里刷入 zip，重启。
-2. 打开模块面板（SukiSU 可点模块 WebUI 入口，自动带令牌；或浏览器打开 `http://127.0.0.1:8900` 填令牌）。
+2. 打开模块面板（KernelSU / SukiSU 可点模块 WebUI 入口，自动带令牌；Magisk 见下方说明；或浏览器打开 `http://127.0.0.1:8900` 填令牌）。
+
+> **Magisk 用户注意**：Magisk 官方管理器没有 WebUI 功能，模块卡片上不会有面板入口，需要另外装一个 WebUI 宿主 App 才能点开。推荐 [WebUI X](https://github.com/MMRLApp/WebUI-X-Portable/releases)（包名 `com.dergoogler.mmrl.wx`），装好后在里面打开本模块即可，令牌自动带上。
+>
+> 不要用旧的 KSUWebUI（`io.github.a13e300.ksuwebui`）：它的 WebView 不放行 http 明文页面，点开会报 `ERR_CLEARTEXT_NOT_PERMITTED`，页面加载不出来。这不是模块被 Magisk 限制，模块和面板本身运行正常，只是宿主 App 拦了 `http://127.0.0.1:8900`。遇到这个报错时，换 WebUI X，或直接用手机浏览器打开 `http://127.0.0.1:8900` 并填入令牌（令牌在模块目录 `files/conf/web_token`）。
 3. 首次使用引导会提示去方案页填配置：`network_code`、`server`、`password`、虚拟 IP；也可以切「粘贴配置」整段粘贴桌面版/客户端复制的配置，或「从客户端导入」读取本机 VNT 客户端已有配置。
 4. 保存后重启隧道，状态页确认运行正常。
 
